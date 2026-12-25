@@ -1,0 +1,27 @@
+name: Build speed limit data
+
+on:
+  schedule:
+    - cron: "0 19 1,15 * *" # 02:00 on the 2nd and 16th in Vietnam
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          pip install -q osmium
+          curl -fsSL --retry 5 --retry-all-errors -o /tmp/vn.pbf https://download.geofabrik.de/asia/vietnam-latest.osm.pbf
+          python3 speed_limits.py /tmp/vn.pbf speedlimits.bin
+          printf '{"sha256":"%s","size":%s}\n' "$(sha256sum speedlimits.bin | cut -d' ' -f1)" "$(stat -c%s speedlimits.bin)" > version.json
+      - name: Publish
+        run: |
+          gh release view data >/dev/null 2>&1 || gh release create data --title "Speed limit data"
+          gh release upload data speedlimits.bin version.json --clobber
